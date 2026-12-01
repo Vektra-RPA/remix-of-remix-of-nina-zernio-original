@@ -254,10 +254,22 @@ async function cancelRemaining(supabase: SupabaseClient, contactId: string): Pro
   await supabase.from('cadence_state').update({ status: 'cancelled' }).eq('contact_id', contactId).eq('status', 'pending');
 }
 
-/** Reagenda o próximo step pendente ancorado no instante do envio atual (preserva o espaçamento). */
+/**
+ * Reagenda o próximo step pendente ancorado no instante do envio atual (preserva o espaçamento).
+ * Toque enviado fora de ordem (ex.: o WhatsApp do D3 reprogramado depois que o D7 já saiu)
+ * não reancora: a cadência já andou e o step seguinte mantém a data que tem.
+ */
 async function anchorNext(supabase: SupabaseClient, contactId: string, currentStep: number): Promise<void> {
   const cur = CADENCE_STEPS.find((s) => s.step === currentStep);
   if (!cur) return;
+  const { data: later } = await supabase
+    .from('cadence_state')
+    .select('id')
+    .eq('contact_id', contactId)
+    .eq('status', 'sent')
+    .gt('step', currentStep)
+    .limit(1);
+  if (Array.isArray(later) && later.length) return;
   const { data: nexts } = await supabase
     .from('cadence_state')
     .select('id, step')
