@@ -1,5 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import { assignLotes, type LoteInfo } from '@/domain/lotes';
+import { markRescheduled } from '@/domain/campaign-dashboard';
 
 // Painel do piloto (Épico H — Passos 7.3/7.4 do playbook). Lê o estado que já
 // existe no banco (contatos, conversas, agendamentos, cadência) e monta o funil
@@ -106,7 +107,7 @@ export const LOSS_REASONS = [
   'Outro',
 ];
 
-export type TouchState = 'pendente' | 'enviado' | 'entregue' | 'lido' | 'barrado' | 'bounce' | 'pulado' | 'cancelado';
+export type TouchState = 'pendente' | 'reprogramado' | 'enviado' | 'entregue' | 'lido' | 'barrado' | 'bounce' | 'pulado' | 'cancelado';
 
 export interface PilotTouch {
   step: number;
@@ -304,7 +305,7 @@ export const pilotApi = {
           .filter((s) => s.channel === 'email' && s.status === 'sent' && s.sent_at && s.sent_at <= bouncedAt)
           .map((s) => s.step as number).pop() ?? null
         : null;
-      const touches = contactSteps.map((s) => touchFrom(s, bouncedAt, bounceStep));
+      const touches = markRescheduled(contactSteps.map((s) => touchFrom(s, bouncedAt, bounceStep)));
 
       const consent = record(memory.consent);
       const respondeu = tags.includes('replied') || Boolean(memory.replied_at);

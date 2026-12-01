@@ -3,12 +3,14 @@ import { useOutletContext } from 'react-router-dom';
 import {
   Ban,
   CalendarCheck,
+  CalendarClock,
   CheckCircle2,
   ChevronRight,
   Clock,
   Loader2,
   LogOut,
   MessageSquare,
+  PhoneOff,
   RefreshCw,
   Send,
   SkipForward,
@@ -57,7 +59,10 @@ const BUCKET_ICON: Record<CadenceBucket, React.ElementType> = {
   aguardando: Send,
   barrado: Ban,
   pendente: Clock,
+  reprogramado: CalendarClock,
   sem_template: UserCheck,
+  sem_celular: PhoneOff,
+  saiu: LogOut,
   pulado: SkipForward,
 };
 
@@ -372,16 +377,22 @@ const Dashboard: React.FC = () => {
                   const key = `step-${step.step}`;
                   const delivered = step.buckets.entregue.length;
                   const dispatched = delivered + step.buckets.aguardando.length + step.buckets.barrado.length;
-                  const skipped = step.buckets.pulado.length;
-                  const missingTemplate = step.buckets.sem_template.length;
+                  const n = (b: keyof typeof step.buckets) => step.buckets[b].length;
+                  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+                  const reprog = step.reprogramadoPara;
                   const summary = [
-                    dispatched > 0 ? `${delivered} entregue${delivered === 1 ? '' : 's'}` : null,
-                    step.buckets.aguardando.length > 0 ? `${step.buckets.aguardando.length} sem confirmação` : null,
-                    step.canal === 'WhatsApp' && step.lidos > 0 ? `${step.lidos} lido${step.lidos === 1 ? '' : 's'}` : null,
-                    step.buckets.barrado.length > 0 ? `${step.buckets.barrado.length} barrado${step.buckets.barrado.length === 1 ? '' : 's'}` : null,
-                    step.proximo ? `${step.buckets.pendente.length} agendado${step.buckets.pendente.length === 1 ? '' : 's'} a partir de ${fmtDay(step.proximo)}` : null,
-                    missingTemplate > 0 ? `${missingTemplate} apto${missingTemplate === 1 ? '' : 's'} a receber` : null,
-                    skipped > 0 ? `${skipped} pulado${skipped === 1 ? '' : 's'} ou cancelado${skipped === 1 ? '' : 's'}` : null,
+                    dispatched > 0 ? plural(delivered, 'entregue', 'entregues') : null,
+                    n('aguardando') > 0 ? `${n('aguardando')} sem confirmação` : null,
+                    step.canal === 'WhatsApp' && step.lidos > 0 ? plural(step.lidos, 'lido', 'lidos') : null,
+                    n('barrado') > 0 ? plural(n('barrado'), 'barrado', 'barrados') : null,
+                    step.agendado ? `${plural(n('pendente'), 'agendado', 'agendados')} a partir de ${fmtDay(step.agendado)}` : null,
+                    reprog.length > 0
+                      ? `${plural(n('reprogramado'), 'reprogramado', 'reprogramados')} ${reprog.length === 1 ? 'para' : 'a partir de'} ${reprog[0]}`
+                      : null,
+                    n('sem_template') > 0 ? `${plural(n('sem_template'), 'apto', 'aptos')} a receber` : null,
+                    n('sem_celular') > 0 ? `${n('sem_celular')} sem celular` : null,
+                    n('saiu') > 0 ? `${plural(n('saiu'), 'saiu', 'saíram')} da cadência` : null,
+                    n('pulado') > 0 ? plural(n('pulado'), 'pulado', 'pulados') : null,
                   ].filter(Boolean).join(' · ');
                   return (
                     <div key={step.step} className="dash-cadence__row">

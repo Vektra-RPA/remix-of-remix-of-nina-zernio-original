@@ -17,25 +17,45 @@ export const SITUACAO_LABEL: Record<Situacao, string> = {
   saiu: 'Saiu da lista',
 };
 
-// 'sem_template': o lead estava apto ao toque de WhatsApp, mas o worker pulou porque o
-// template Meta daquele passo não está configurado (hoje, o D9). Fica separado de
-// 'pulado' para o painel mostrar quem está apto a receber o toque.
-export type CadenceBucket = 'entregue' | 'aguardando' | 'barrado' | 'pendente' | 'sem_template' | 'pulado';
+// Estado de cada lead em um toque, para o card da cadência. Os motivos ficam separados para
+// o painel não fazer parecer falha o que é decisão ou limite do dado:
+// - 'reprogramado': o toque mudou de data e sai depois de um toque seguinte que já foi
+//   enviado (ex.: WhatsApp do D3 do lote 2, reprogramado para 03/12 depois do D7).
+// - 'sem_template': o lead estava apto ao toque de WhatsApp, mas o worker pulou porque o
+//   template Meta daquele passo não estava configurado (ex.: o D9 do lote 1).
+// - 'sem_celular': o lead não tem celular cadastrado, então não há WhatsApp para mandar.
+// - 'saiu': o toque foi cancelado porque o lead saiu da cadência (respondeu, pediu para
+//   sair ou o e-mail voltou).
+// - 'pulado': os demais casos (ex.: o WhatsApp 2 não sai se o 1 não foi entregue).
+export type CadenceBucket =
+  | 'entregue' | 'aguardando' | 'barrado' | 'pendente' | 'reprogramado'
+  | 'sem_template' | 'sem_celular' | 'saiu' | 'pulado';
 
-export const BUCKET_ORDER: CadenceBucket[] = ['entregue', 'aguardando', 'barrado', 'pendente', 'sem_template', 'pulado'];
+export const BUCKET_ORDER: CadenceBucket[] = [
+  'entregue', 'aguardando', 'barrado', 'pendente', 'reprogramado', 'sem_template', 'sem_celular', 'saiu', 'pulado',
+];
 
 export const BUCKET_LABEL: Record<CadenceBucket, string> = {
   entregue: 'Entregue',
   aguardando: 'Enviado, sem confirmação',
   barrado: 'Barrado ou e-mail inválido',
   pendente: 'Agendado',
+  reprogramado: 'Reprogramado',
   sem_template: 'Apto a receber',
-  pulado: 'Pulado ou cancelado',
+  sem_celular: 'Sem celular',
+  saiu: 'Saiu da cadência',
+  pulado: 'Pulado',
 };
 
-// Motivo gravado pelo cadence-worker quando falta o template Meta do passo:
-// "whatsapp não configurado (template Meta pendente)".
+const emptyBuckets = (): Record<CadenceBucket, string[]> => ({
+  entregue: [], aguardando: [], barrado: [], pendente: [], reprogramado: [],
+  sem_template: [], sem_celular: [], saiu: [], pulado: [],
+});
+
+// Motivos gravados pelo cadence-worker: "whatsapp não configurado (template Meta pendente)"
+// quando falta o template do passo e "sem telefone" quando o lead não tem celular.
 const MISSING_TEMPLATE = /template meta pendente/i;
+const NO_PHONE = /sem telefone/i;
 
 // O dia de cada toque (D0, D3...) depende da sequência que o lote seguiu: ver ./lotes.
 export { touchDay };
@@ -62,12 +82,34 @@ export function bucketOf(touch: PilotTouch): CadenceBucket {
       return 'barrado';
     case 'pendente':
       return 'pendente';
+    case 'reprogramado':
+      return 'reprogramado';
+    case 'cancelado':
+      return 'saiu';
     case 'pulado':
-      return touch.detail && MISSING_TEMPLATE.test(touch.detail) ? 'sem_template' : 'pulado';
+      if (touch.detail && MISSING_TEMPLATE.test(touch.detail)) return 'sem_template';
+      if (touch.detail && NO_PHONE.test(touch.detail)) return 'sem_celular';
+      return 'pulado';
     default:
       return 'pulado';
   }
 }
+
+const DISPATCHED = new Set<PilotTouch['state']>(['enviado', 'entregue', 'lido', 'barrado', 'bounce']);
+
+/**
+ * Marca como 'reprogramado' o toque pendente que vai sair depois de um toque seguinte já
+ * enviado (a cadência andou e esse toque ganhou data nova). Recebe os toques de um lead.
+ */
+export function markRescheduled(touches: PilotTouch[]): PilotTouch[] {
+  return touches.map((t): PilotTouch => {
+    if (t.state !== 'pendente') return t;
+    const laterSent = touches.some((o) => o.step > t.step && DISPATCHED.has(o.state));
+    return laterSent ? { ...t, state: 'reprogramado' } : t;
+  });
+}
+
+const isScheduled = (t: PilotTouch): boolean => t.state === 'pendente' || t.state === 'reprogramado';
 
 export interface LeadView {
   row: PilotLoteRow;
@@ -91,11 +133,13 @@ export function situacaoOf(row: PilotLoteRow): Pick<LeadView, 'situacao' | 'deta
     const canal = row.canalResposta === 'whatsapp' ? ' pelo WhatsApp' : row.canalResposta === 'email' ? ' por e-mail' : '';
     return { situacao: 'conversando', detalhe: `Respondeu${canal}${row.respondeuEm ? ` em ${fmtDay(row.respondeuEm)}` : ''}` };
   }
-  const next = row.touches.find((t) => t.state === 'pendente');
+  const next = row.touches.find(isScheduled);
   if (next) {
+    const quando = next.at ? ` em ${fmtDay(next.at)}` : '';
+    const nota = next.state === 'reprogramado' ? ' (reprogramado)' : '';
     return {
       situacao: 'em_cadencia',
-      detalhe: `Próximo: ${touchDay(next.step, row.loteInicio)} · ${next.canal}${next.at ? ` em ${fmtDay(next.at)}` : ''}`,
+      detalhe: `Próximo: ${touchDay(next.step, row.loteInicio)} · ${next.canal}${quando}${nota}`,
     };
   }
   return { situacao: 'concluiu', detalhe: row.lossReason ?? 'Cadência concluída sem resposta' };
@@ -135,11 +179,17 @@ export interface CadenceStepView {
   total: number;
   buckets: Record<CadenceBucket, string[]>;
   lidos: number;
+  /** Próximo envio do passo, agendado ou reprogramado (card "Próximo toque"). */
   proximo: string | null;
+  /** Primeiro envio agendado na data original do passo. */
+  agendado: string | null;
+  /** Dias (DD/MM) para os quais o passo foi reprogramado, em ordem. */
+  reprogramadoPara: string[];
 }
 
 export function buildCadence(rows: PilotLoteRow[]): CadenceStepView[] {
   const byStep = new Map<number, CadenceStepView>();
+  const reprogramados = new Map<number, Set<string>>();
   for (const row of rows) {
     for (const touch of row.touches) {
       const dia = touchDay(touch.step, row.loteInicio);
@@ -151,17 +201,29 @@ export function buildCadence(rows: PilotLoteRow[]): CadenceStepView[] {
           dia,
           canal: touch.canal,
           total: 0,
-          buckets: { entregue: [], aguardando: [], barrado: [], pendente: [], sem_template: [], pulado: [] },
+          buckets: emptyBuckets(),
           lidos: 0,
           proximo: null,
+          agendado: null,
+          reprogramadoPara: [],
         };
         byStep.set(touch.step, view);
       }
       view.total += 1;
       view.buckets[bucketOf(touch)].push(row.contactId);
       if (touch.state === 'lido') view.lidos += 1;
-      if (touch.state === 'pendente' && touch.at && (!view.proximo || touch.at < view.proximo)) view.proximo = touch.at;
+      if (isScheduled(touch) && touch.at && (!view.proximo || touch.at < view.proximo)) view.proximo = touch.at;
+      if (touch.state === 'pendente' && touch.at && (!view.agendado || touch.at < view.agendado)) view.agendado = touch.at;
+      if (touch.state === 'reprogramado' && touch.at) {
+        const dates = reprogramados.get(touch.step) ?? new Set<string>();
+        dates.add(touch.at);
+        reprogramados.set(touch.step, dates);
+      }
     }
+  }
+  for (const view of byStep.values()) {
+    const days = [...(reprogramados.get(view.step) ?? [])].sort().map(fmtDay);
+    view.reprogramadoPara = [...new Set(days)];
   }
   return [...byStep.values()].sort((a, b) => a.step - b.step);
 }
@@ -174,8 +236,6 @@ export interface ActivityDay {
   respostasEmail: number;
   respostasWhatsapp: number;
 }
-
-const DISPATCHED = new Set<PilotTouch['state']>(['enviado', 'entregue', 'lido', 'barrado', 'bounce']);
 
 export function buildActivity(
   rows: PilotLoteRow[],

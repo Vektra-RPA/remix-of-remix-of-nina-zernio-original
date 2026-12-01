@@ -200,6 +200,11 @@
 
 /* Apto a receber: azul claro neutro (não é alerta nem erro). */
 .dash-b--sem_template { background: var(--via-chart-4); }
+/* Reprogramado: azul-cinza claro, perto do "agendado" (é data nova, não erro). */
+.dash-b--reprogramado { background: var(--via-chart-5); }
+/* Sem celular e saiu da cadência: cinzas neutros (limite do dado / decisão do lead). */
+.dash-b--sem_celular { background: var(--via-navy-16); }
+.dash-b--saiu { background: var(--via-navy-30); }
 .dash-b--pulado {
   background: repeating-linear-gradient(135deg, var(--via-navy-20) 0 3px, var(--via-navy-06) 3px 6px);
 }
@@ -612,12 +617,15 @@
 }
 
 .dash-touch.dash-b--pendente,
+.dash-touch.dash-b--sem_celular,
+.dash-touch.dash-b--saiu,
 .dash-touch.dash-b--pulado {
   color: var(--via-text-body);
 }
 
 /* Fundo azul claro nos dois temas: texto navy fixo para manter o contraste. */
-.dash-touch.dash-b--sem_template {
+.dash-touch.dash-b--sem_template,
+.dash-touch.dash-b--reprogramado {
   color: #1B2A38;
 }
 

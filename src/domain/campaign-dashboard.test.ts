@@ -7,6 +7,7 @@ import {
   buildCadence,
   buildFunnel,
   groupBySituacao,
+  markRescheduled,
   situacaoOf,
   toViews,
 } from './campaign-dashboard';
@@ -47,7 +48,36 @@ describe('campaign dashboard', () => {
     expect(bucketOf(touch(2, 'WhatsApp', 'enviado'))).toBe('aguardando');
     expect(bucketOf(touch(2, 'WhatsApp', 'lido'))).toBe('entregue');
     expect(bucketOf(touch(2, 'WhatsApp', 'barrado'))).toBe('barrado');
-    expect(bucketOf(touch(3, 'E-mail', 'cancelado'))).toBe('pulado');
+    expect(bucketOf(touch(3, 'E-mail', 'cancelado'))).toBe('saiu');
+  });
+
+  it('separa sem celular de pulado, para não parecer falha de envio', () => {
+    const semCelular = { ...touch(2, 'WhatsApp', 'pulado'), detail: 'sem telefone' };
+    expect(bucketOf(semCelular)).toBe('sem_celular');
+    const [d3] = buildCadence([
+      row({ contactId: 'a', touches: [semCelular] }),
+      row({ contactId: 'b', touches: [touch(2, 'WhatsApp', 'cancelado')] }),
+    ]);
+    expect(d3.buckets).toMatchObject({ sem_celular: ['a'], saiu: ['b'], pulado: [] });
+  });
+
+  it('marca como reprogramado o toque pendente que sai depois de um toque seguinte já enviado', () => {
+    const touches = markRescheduled([
+      touch(1, 'E-mail', 'enviado', '2026-11-24T12:00:00Z'),
+      touch(2, 'WhatsApp', 'pendente', '2026-12-03T12:00:00Z'),
+      touch(3, 'E-mail', 'enviado', '2026-12-01T12:00:00Z'),
+      touch(5, 'E-mail', 'pendente', '2026-12-08T12:00:00Z'),
+    ]);
+    expect(touches.map((t) => t.state)).toEqual(['enviado', 'reprogramado', 'enviado', 'pendente']);
+    expect(bucketOf(touches[1])).toBe('reprogramado');
+
+    const lead = row({ loteInicio: '2026-11-24T12:00:00Z', touches });
+    expect(situacaoOf(lead)).toEqual({ situacao: 'em_cadencia', detalhe: 'Próximo: D3 · WhatsApp em 03/12 (reprogramado)' });
+
+    const [, d3, , d14] = buildCadence([lead]);
+    expect(d3).toMatchObject({ proximo: '2026-12-03T12:00:00Z', agendado: null, reprogramadoPara: ['03/12'] });
+    expect(d3.buckets.reprogramado).toEqual(['c1']);
+    expect(d14).toMatchObject({ agendado: '2026-12-08T12:00:00Z', reprogramadoPara: [] });
   });
 
   it('separa quem deveria receber o WhatsApp mas ficou sem por falta do template', () => {
@@ -88,7 +118,7 @@ describe('campaign dashboard', () => {
     expect(d0.buckets.entregue).toHaveLength(3);
     expect(d3).toMatchObject({ dia: 'D3', canal: 'WhatsApp', total: 3, lidos: 1 });
     expect(d3.buckets.barrado).toEqual(['b']);
-    expect(d3.buckets.pulado).toEqual(['c']);
+    expect(d3.buckets.saiu).toEqual(['c']);
 
     const groups = groupBySituacao(toViews(rows));
     expect(groups).toMatchObject({ em_cadencia: ['a'], conversando: ['b'], saiu: ['c'] });

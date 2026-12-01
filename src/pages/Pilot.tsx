@@ -21,6 +21,7 @@ const fmtDate = (iso: string | null): string =>
 
 const TOUCH_STYLE: Record<PilotTouch['state'], string> = {
   pendente: 'text-muted-foreground border-border',
+  reprogramado: 'text-sky-600 border-dashed border-sky-500/50',
   enviado: 'text-sky-500 border-sky-500/40',
   entregue: 'text-emerald-500 border-emerald-500/40',
   lido: 'text-emerald-500 border-emerald-500/60 bg-emerald-500/10',
