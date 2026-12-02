@@ -183,13 +183,10 @@ export interface CadenceStepView {
   proximo: string | null;
   /** Primeiro envio agendado na data original do passo. */
   agendado: string | null;
-  /** Dias (DD/MM) para os quais o passo foi reprogramado, em ordem. */
-  reprogramadoPara: string[];
 }
 
 export function buildCadence(rows: PilotLoteRow[]): CadenceStepView[] {
   const byStep = new Map<number, CadenceStepView>();
-  const reprogramados = new Map<number, Set<string>>();
   for (const row of rows) {
     for (const touch of row.touches) {
       const dia = touchDay(touch.step, row.loteInicio);
@@ -205,7 +202,6 @@ export function buildCadence(rows: PilotLoteRow[]): CadenceStepView[] {
           lidos: 0,
           proximo: null,
           agendado: null,
-          reprogramadoPara: [],
         };
         byStep.set(touch.step, view);
       }
@@ -214,16 +210,7 @@ export function buildCadence(rows: PilotLoteRow[]): CadenceStepView[] {
       if (touch.state === 'lido') view.lidos += 1;
       if (isScheduled(touch) && touch.at && (!view.proximo || touch.at < view.proximo)) view.proximo = touch.at;
       if (touch.state === 'pendente' && touch.at && (!view.agendado || touch.at < view.agendado)) view.agendado = touch.at;
-      if (touch.state === 'reprogramado' && touch.at) {
-        const dates = reprogramados.get(touch.step) ?? new Set<string>();
-        dates.add(touch.at);
-        reprogramados.set(touch.step, dates);
-      }
     }
-  }
-  for (const view of byStep.values()) {
-    const days = [...(reprogramados.get(view.step) ?? [])].sort().map(fmtDay);
-    view.reprogramadoPara = [...new Set(days)];
   }
   return [...byStep.values()].sort((a, b) => a.step - b.step);
 }

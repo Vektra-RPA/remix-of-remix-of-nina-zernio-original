@@ -75,9 +75,9 @@ describe('campaign dashboard', () => {
     expect(situacaoOf(lead)).toEqual({ situacao: 'em_cadencia', detalhe: 'Próximo: D3 · WhatsApp em 03/12 (reprogramado)' });
 
     const [, d3, , d14] = buildCadence([lead]);
-    expect(d3).toMatchObject({ proximo: '2026-12-03T12:00:00Z', agendado: null, reprogramadoPara: ['03/12'] });
+    expect(d3).toMatchObject({ proximo: '2026-12-03T12:00:00Z', agendado: null });
     expect(d3.buckets.reprogramado).toEqual(['c1']);
-    expect(d14).toMatchObject({ agendado: '2026-12-08T12:00:00Z', reprogramadoPara: [] });
+    expect(d14).toMatchObject({ agendado: '2026-12-08T12:00:00Z' });
   });
 
   it('separa quem deveria receber o WhatsApp mas ficou sem por falta do template', () => {

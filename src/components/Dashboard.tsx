@@ -379,16 +379,13 @@ const Dashboard: React.FC = () => {
                   const dispatched = delivered + step.buckets.aguardando.length + step.buckets.barrado.length;
                   const n = (b: keyof typeof step.buckets) => step.buckets[b].length;
                   const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-                  const reprog = step.reprogramadoPara;
                   const summary = [
                     dispatched > 0 ? plural(delivered, 'entregue', 'entregues') : null,
                     n('aguardando') > 0 ? `${n('aguardando')} sem confirmação` : null,
                     step.canal === 'WhatsApp' && step.lidos > 0 ? plural(step.lidos, 'lido', 'lidos') : null,
                     n('barrado') > 0 ? plural(n('barrado'), 'barrado', 'barrados') : null,
                     step.agendado ? `${plural(n('pendente'), 'agendado', 'agendados')} a partir de ${fmtDay(step.agendado)}` : null,
-                    reprog.length > 0
-                      ? `${plural(n('reprogramado'), 'reprogramado', 'reprogramados')} ${reprog.length === 1 ? 'para' : 'a partir de'} ${reprog[0]}`
-                      : null,
+                    n('reprogramado') > 0 ? plural(n('reprogramado'), 'reprogramado', 'reprogramados') : null,
                     n('sem_template') > 0 ? `${plural(n('sem_template'), 'apto', 'aptos')} a receber` : null,
                     n('sem_celular') > 0 ? `${n('sem_celular')} sem celular` : null,
                     n('saiu') > 0 ? `${plural(n('saiu'), 'saiu', 'saíram')} da cadência` : null,
